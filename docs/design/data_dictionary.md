@@ -208,3 +208,23 @@ Execution plan for `SELECT * FROM power_reading WHERE voltage_v >= 245.5`: befor
 | vw_circuit_energy_daily | Summary (GROUP BY): energy per circuit per day |
 | vw_customer_directory | Protected, WITH READ ONLY: staff can read the customer list but never change it |
 | vw_active_meters | Protected, WITH CHECK OPTION: only active meters; a change that would make a meter non-active is rejected |
+
+## 7. Summary in my own words
+2. Table Purposes
+DISTRICT: Stores the geographical areas where customers are located.
+CUSTOMER_CATEGORY: Defines the classification levels for billing purposes.
+CUSTOMER: Maintains the personal details and location of each electricity user.
+METER: Tracks the unique hardware units assigned to each customer.
+POWER_READING: Records the raw electricity consumption data captured from meters.
+CIRCUIT: Identifies the specific electrical circuits being monitored.
+CIRCUIT_READING: Links individual power readings to specific circuit measurements.
+METER_READING: Stores the cumulative kWh value shown by a meter on a given date. Consumption is the difference between two consecutive readings.
+TARIFF_VERSION: Manages the historical timeline of electricity pricing versions.
+TARIFF_BAND: Stores the price per kWh for each consumption range (for example 0 to 20 kWh), for one customer category and one tariff version.
+BILL: Stores the amount charged for one meter reading, using the tariff version that was valid on that date.
+TAMPER_EVENT: Logs any suspicious activity or unauthorized interference with a meter.
+AUDIT_LOG: Keeps a chronological record of database changes for security and tracking.
+3. Delete Rules (Confirmed)
+CASCADE: Deleting a POWER_READING automatically removes its associated CIRCUIT_READING records, and deleting a TARIFF_VERSION removes all related TARIFF_BAND entries.
+SET NULL: If a CUSTOMER is removed, the customer_id in the METER table is set to NULL to preserve the meter history.
+NO ACTION: For all other table relationships, deletions are restricted to prevent the removal of parent records that are currently referenced by child records.
