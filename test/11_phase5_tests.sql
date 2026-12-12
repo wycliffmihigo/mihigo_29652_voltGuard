@@ -16,12 +16,25 @@ SET LINESIZE 220
 SELECT SYS_CONTEXT('USERENV','SESSION_USER') AS db_user, SYS_CONTEXT('USERENV','CON_NAME') AS pdb,
        TO_CHAR(SYSDATE,'YYYY-MM-DD HH24:MI:SS') AS run_time FROM dual;
 
+-- Removes test data left by an earlier interrupted run (does nothing when there is none).
+BEGIN
+    FOR m IN (SELECT meter_id FROM meter WHERE meter_number LIKE 'TST-%') LOOP
+        DELETE FROM bill          WHERE meter_reading_id IN (SELECT meter_reading_id FROM meter_reading WHERE meter_id = m.meter_id);
+        DELETE FROM meter_reading WHERE meter_id = m.meter_id;
+        DELETE FROM tamper_event  WHERE meter_id = m.meter_id;
+        DELETE FROM meter         WHERE meter_id = m.meter_id;
+    END LOOP;
+    DELETE FROM customer WHERE customer_name LIKE 'TEST customer%' AND customer_id NOT IN (SELECT customer_id FROM meter WHERE customer_id IS NOT NULL);
+    COMMIT;
+END;
+/
+
 -- Support table for the test record (not part of the design).
 BEGIN EXECUTE IMMEDIATE 'DROP TABLE test_results PURGE'; EXCEPTION WHEN OTHERS THEN NULL; END;
 /
 CREATE TABLE test_results (
     test_no   NUMBER(4)      NOT NULL,
-    unit      VARCHAR2(40)   NOT NULL,
+    unit      VARCHAR2(60)   NOT NULL,
     test_type VARCHAR2(10)   NOT NULL,
     test_case VARCHAR2(120)  NOT NULL,
     expected  VARCHAR2(80),
@@ -112,7 +125,7 @@ BEGIN
     SELECT COUNT(*) INTO v_n2 FROM customer;
     t('proc_onboard_customer','ROLLBACK','failed onboarding leaves no customer behind (count unchanged)', TO_CHAR(v_n), TO_CHAR(v_n2));
 
-    BEGIN proc_onboard_customer('TEST customer three', 99999, v_cat, 'TST-0003', v_cust2, v_mid2);
+    BEGIN proc_onboard_customer('TEST customer three', 999, v_cat, 'TST-0003', v_cust2, v_mid2);
           t('proc_onboard_customer','INVALID','district that does not exist','-20202','no error');
     EXCEPTION WHEN OTHERS THEN t('proc_onboard_customer','INVALID','district that does not exist','-20202', TO_CHAR(SQLCODE)); END;
     BEGIN proc_register_customer('   ', v_dist, v_cat, v_cust2);
@@ -233,9 +246,15 @@ BEGIN
 END;
 /
 
--- RESULT FOR THE SCREENSHOT
-SELECT SYS_CONTEXT('USERENV','CON_NAME') AS pdb, test_no, unit, test_type, test_case, expected, actual, result
-FROM   test_results
-ORDER  BY test_no;
+-- RESULT FOR THE SCREENSHOT (short): one line per test, then a summary per unit and a total.
+COLUMN unit      FORMAT A44
+COLUMN test_case FORMAT A60
+COLUMN expected  FORMAT A10
+COLUMN actual    FORMAT A10
+SELECT test_no, unit, test_type AS type, expected, actual, result FROM test_results ORDER BY test_no;
 
-SELECT result, COUNT(*) AS tests FROM test_results GROUP BY result ORDER BY result;
+SELECT SYS_CONTEXT('USERENV','CON_NAME') AS pdb,
+       COUNT(*) AS tests,
+       SUM(CASE WHEN result = 'PASS' THEN 1 ELSE 0 END) AS passed,
+       SUM(CASE WHEN result = 'FAIL' THEN 1 ELSE 0 END) AS failed
+FROM   test_results;
