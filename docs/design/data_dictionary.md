@@ -210,7 +210,7 @@ Execution plan for `SELECT * FROM power_reading WHERE voltage_v >= 245.5`: befor
 | vw_active_meters | Protected, WITH CHECK OPTION: only active meters; a change that would make a meter non-active is rejected |
 
 ## 7. Summary in my own words
-2. Table Purposes
+### 2. Table Purposes
 DISTRICT: Stores the geographical areas where customers are located.
 CUSTOMER_CATEGORY: Defines the classification levels for billing purposes.
 CUSTOMER: Maintains the personal details and location of each electricity user.
@@ -224,7 +224,7 @@ TARIFF_BAND: Stores the price per kWh for each consumption range (for example 0 
 BILL: Stores the amount charged for one meter reading, using the tariff version that was valid on that date.
 TAMPER_EVENT: Logs any suspicious activity or unauthorized interference with a meter.
 AUDIT_LOG: Keeps a chronological record of database changes for security and tracking.
-3. Delete Rules (Confirmed)
+### 3. Delete Rules (Confirmed)
 CASCADE: Deleting a POWER_READING automatically removes its associated CIRCUIT_READING records, and deleting a TARIFF_VERSION removes all related TARIFF_BAND entries.
 SET NULL: If a CUSTOMER is removed, the customer_id in the METER table is set to NULL to preserve the meter history.
 NO ACTION: For all other table relationships, deletions are restricted to prevent the removal of parent records that are currently referenced by child records.
