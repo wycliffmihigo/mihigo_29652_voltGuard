@@ -16,25 +16,12 @@ SET LINESIZE 220
 SELECT SYS_CONTEXT('USERENV','SESSION_USER') AS db_user, SYS_CONTEXT('USERENV','CON_NAME') AS pdb,
        TO_CHAR(SYSDATE,'YYYY-MM-DD HH24:MI:SS') AS run_time FROM dual;
 
--- Removes test data left by an earlier interrupted run (does nothing when there is none).
-BEGIN
-    FOR m IN (SELECT meter_id FROM meter WHERE meter_number LIKE 'TST-%') LOOP
-        DELETE FROM bill          WHERE meter_reading_id IN (SELECT meter_reading_id FROM meter_reading WHERE meter_id = m.meter_id);
-        DELETE FROM meter_reading WHERE meter_id = m.meter_id;
-        DELETE FROM tamper_event  WHERE meter_id = m.meter_id;
-        DELETE FROM meter         WHERE meter_id = m.meter_id;
-    END LOOP;
-    DELETE FROM customer WHERE customer_name LIKE 'TEST customer%' AND customer_id NOT IN (SELECT customer_id FROM meter WHERE customer_id IS NOT NULL);
-    COMMIT;
-END;
-/
-
 -- Support table for the test record (not part of the design).
 BEGIN EXECUTE IMMEDIATE 'DROP TABLE test_results PURGE'; EXCEPTION WHEN OTHERS THEN NULL; END;
 /
 CREATE TABLE test_results (
     test_no   NUMBER(4)      NOT NULL,
-    unit      VARCHAR2(60)   NOT NULL,
+    unit      VARCHAR2(40)   NOT NULL,
     test_type VARCHAR2(10)   NOT NULL,
     test_case VARCHAR2(120)  NOT NULL,
     expected  VARCHAR2(80),
@@ -102,4 +89,153 @@ BEGIN
 
     -- ===== func_get_tariff_version =====
     t('func_get_tariff_version','NORMAL','today gets the current version', TO_CHAR(v_ver), TO_CHAR(func_get_tariff_version(TRUNC(SYSDATE))));
-    BEGIN v_n := func_get_tariff_version(DATE '1990-01-01'); t('func_get_tariff_version','IN
+    BEGIN v_n := func_get_tariff_version(DATE '1990-01-01'); t('func_get_tariff_version','INVALID','date before any tariff','-20102','no error');
+    EXCEPTION WHEN OTHERS THEN t('func_get_tariff_version','INVALID','date before any tariff','-20102', TO_CHAR(SQLCODE)); END;
+    BEGIN v_n := func_get_tariff_version(NULL); t('func_get_tariff_version','INVALID','missing date','-20101','no error');
+    EXCEPTION WHEN OTHERS THEN t('func_get_tariff_version','INVALID','missing date','-20101', TO_CHAR(SQLCODE)); END;
+
+    -- ===== func_is_meter_active =====
+    t('func_is_meter_active','NORMAL','meter VG-0001 is ACTIVE','Y', func_is_meter_active(v_vg1));
+    BEGIN v_text := func_is_meter_active(999999); t('func_is_meter_active','INVALID','meter that does not exist','-20131','no error');
+    EXCEPTION WHEN OTHERS THEN t('func_is_meter_active','INVALID','meter that does not exist','-20131', TO_CHAR(SQLCODE)); END;
+
+    -- ===== proc_register_customer + proc_onboard_customer (and the transaction proof) =====
+    proc_onboard_customer('TEST customer one', v_dist, v_cat, 'TST-0001', v_cust, v_mid);
+    COMMIT;
+    SELECT COUNT(*) INTO v_n FROM meter WHERE meter_id = v_mid AND customer_id = v_cust AND meter_number = 'TST-0001';
+    t('proc_onboard_customer','NORMAL','customer and meter both created','1', TO_CHAR(v_n));
+
+    SELECT COUNT(*) INTO v_n FROM customer;
+    BEGIN proc_onboard_customer('TEST customer two', v_dist, v_cat, 'VG-0001', v_cust2, v_mid2);
+          t('proc_onboard_customer','INVALID','duplicate meter number','-20211','no error');
+    EXCEPTION WHEN OTHERS THEN t('proc_onboard_customer','INVALID','duplicate meter number','-20211', TO_CHAR(SQLCODE)); END;
+    SELECT COUNT(*) INTO v_n2 FROM customer;
+    t('proc_onboard_customer','ROLLBACK','failed onboarding leaves no customer behind (count unchanged)', TO_CHAR(v_n), TO_CHAR(v_n2));
+
+    BEGIN proc_onboard_customer('TEST customer three', 99999, v_cat, 'TST-0003', v_cust2, v_mid2);
+          t('proc_onboard_customer','INVALID','district that does not exist','-20202','no error');
+    EXCEPTION WHEN OTHERS THEN t('proc_onboard_customer','INVALID','district that does not exist','-20202', TO_CHAR(SQLCODE)); END;
+    BEGIN proc_register_customer('   ', v_dist, v_cat, v_cust2);
+          t('proc_register_customer','INVALID','blank name','-20201','no error');
+    EXCEPTION WHEN OTHERS THEN t('proc_register_customer','INVALID','blank name','-20201', TO_CHAR(SQLCODE)); END;
+    BEGIN proc_register_customer('TEST customer four', NULL, v_cat, v_cust2);
+          t('proc_register_customer','INVALID','missing district','-20203','no error');
+    EXCEPTION WHEN OTHERS THEN t('proc_register_customer','INVALID','missing district','-20203', TO_CHAR(SQLCODE)); END;
+
+    -- caller-side ROLLBACK: an uncommitted insert is discarded
+    SELECT COUNT(*) INTO v_n FROM customer;
+    proc_register_customer('TEST customer rollback', v_dist, v_cat, v_cust2);
+    SELECT COUNT(*) INTO v_n2 FROM customer;
+    ROLLBACK;
+    t('proc_register_customer','NORMAL','insert is visible before the commit (count + 1)', TO_CHAR(v_n + 1), TO_CHAR(v_n2));
+    SELECT COUNT(*) INTO v_n2 FROM customer;
+    t('proc_register_customer','ROLLBACK','caller ROLLBACK removes the uncommitted customer', TO_CHAR(v_n), TO_CHAR(v_n2));
+
+    -- ===== proc_record_meter_reading =====
+    proc_record_meter_reading(v_mid, 100, v_d1, v_r1);  COMMIT;
+    proc_record_meter_reading(v_mid, 130, v_d2, v_r2);  COMMIT;
+    SELECT COUNT(*) INTO v_n FROM meter_reading WHERE meter_id = v_mid;
+    t('proc_record_meter_reading','NORMAL','two increasing readings saved','2', TO_CHAR(v_n));
+
+    BEGIN proc_record_meter_reading(v_mid, 140, v_d2, v_dummy);
+          t('proc_record_meter_reading','INVALID','second reading at the same date','-20226','no error');
+    EXCEPTION WHEN OTHERS THEN ROLLBACK; t('proc_record_meter_reading','INVALID','second reading at the same date','-20226', TO_CHAR(SQLCODE)); END;
+    BEGIN proc_record_meter_reading(v_mid, -1, v_d3, v_dummy);
+          t('proc_record_meter_reading','INVALID','negative reading','-20221','no error');
+    EXCEPTION WHEN OTHERS THEN t('proc_record_meter_reading','INVALID','negative reading','-20221', TO_CHAR(SQLCODE)); END;
+    BEGIN proc_record_meter_reading(999999, 10, v_d3, v_dummy);
+          t('proc_record_meter_reading','INVALID','meter that does not exist','-20223','no error');
+    EXCEPTION WHEN OTHERS THEN t('proc_record_meter_reading','INVALID','meter that does not exist','-20223', TO_CHAR(SQLCODE)); END;
+
+    -- tamper: a reading lower than the previous one is rejected, logged, and the meter is marked TAMPERED
+    SELECT COUNT(*) INTO v_tamper0 FROM tamper_event;
+    BEGIN proc_record_meter_reading(v_mid, 90, v_d3, v_dummy);
+          t('proc_record_meter_reading','INVALID','reading lower than the previous one (tamper)','-20225','no error');
+    EXCEPTION WHEN OTHERS THEN ROLLBACK; t('proc_record_meter_reading','INVALID','reading lower than the previous one (tamper)','-20225', TO_CHAR(SQLCODE)); END;
+    SELECT COUNT(*) INTO v_n FROM tamper_event;
+    t('proc_log_tamper_event','NORMAL','tamper event survives the rollback (count + 1)', TO_CHAR(v_tamper0 + 1), TO_CHAR(v_n));
+    SELECT status INTO v_text FROM meter WHERE meter_id = v_mid;
+    t('proc_log_tamper_event','NORMAL','meter status becomes TAMPERED','TAMPERED', v_text);
+    t('func_is_meter_active','NORMAL','a TAMPERED meter is not active','N', func_is_meter_active(v_mid));
+    BEGIN proc_record_meter_reading(v_mid, 200, v_d3, v_dummy);
+          t('proc_record_meter_reading','INVALID','reading on a TAMPERED meter','-20224','no error');
+    EXCEPTION WHEN OTHERS THEN t('proc_record_meter_reading','INVALID','reading on a TAMPERED meter','-20224', TO_CHAR(SQLCODE)); END;
+
+    -- func_is_valid_reading (meter has readings 100 and 130)
+    t('func_is_valid_reading','NORMAL','higher than the last reading','Y', func_is_valid_reading(v_mid, 150, v_d3));
+    t('func_is_valid_reading','EDGE','equal to the last reading','Y', func_is_valid_reading(v_mid, 130, v_d3));
+    t('func_is_valid_reading','INVALID','lower than the last reading','N', func_is_valid_reading(v_mid, 129.9, v_d3));
+    t('func_is_valid_reading','INVALID','negative value','N', func_is_valid_reading(v_mid, -1, v_d3));
+    t('func_is_valid_reading','EDGE','first reading of a meter (nothing earlier)','Y', func_is_valid_reading(v_mid, 5, v_d1 - 10));
+
+    -- restore the meter (manual step by the test) and record the edge reading: equal value is allowed
+    UPDATE meter SET status = 'ACTIVE' WHERE meter_id = v_mid;  COMMIT;
+    proc_record_meter_reading(v_mid, 130, v_d3, v_r5);  COMMIT;
+    SELECT COUNT(*) INTO v_n FROM meter_reading WHERE meter_reading_id = v_r5;
+    t('proc_record_meter_reading','EDGE','reading equal to the previous one is accepted','1', TO_CHAR(v_n));
+
+    -- ===== proc_generate_bill =====
+    v_date := NULL;
+    proc_generate_bill(v_r2, v_date, v_bill, v_amt);  COMMIT;
+    t('proc_generate_bill','NORMAL','30 kWh = 20x89 + 10x310', '4880', TO_CHAR(v_amt));
+    t('proc_generate_bill','NORMAL','IN OUT date: NULL in, today out', TO_CHAR(TRUNC(SYSDATE),'YYYY-MM-DD'), TO_CHAR(v_date,'YYYY-MM-DD'));
+    v_date := NULL;
+    proc_generate_bill(v_r5, v_date, v_bill, v_amt);  COMMIT;
+    t('proc_generate_bill','EDGE','zero consumption gives a zero bill','0', TO_CHAR(v_amt));
+    v_date := NULL;
+    BEGIN proc_generate_bill(v_r2, v_date, v_bill, v_amt);
+          t('proc_generate_bill','INVALID','reading already billed','-20233','no error');
+    EXCEPTION WHEN OTHERS THEN t('proc_generate_bill','INVALID','reading already billed','-20233', TO_CHAR(SQLCODE)); END;
+    BEGIN proc_generate_bill(v_r1, v_date, v_bill, v_amt);
+          t('proc_generate_bill','INVALID','first reading of a meter (nothing to bill)','-20232','no error');
+    EXCEPTION WHEN OTHERS THEN t('proc_generate_bill','INVALID','first reading of a meter (nothing to bill)','-20232', TO_CHAR(SQLCODE)); END;
+    BEGIN proc_generate_bill(999999999, v_date, v_bill, v_amt);
+          t('proc_generate_bill','INVALID','reading that does not exist','-20231','no error');
+    EXCEPTION WHEN OTHERS THEN t('proc_generate_bill','INVALID','reading that does not exist','-20231', TO_CHAR(SQLCODE)); END;
+    v_date := DATE '1990-01-01';
+    BEGIN proc_generate_bill(v_r2, v_date, v_bill, v_amt);
+          t('proc_generate_bill','INVALID','issue date with no tariff version','-20102','no error');
+    EXCEPTION WHEN OTHERS THEN t('proc_generate_bill','INVALID','issue date with no tariff version','-20102', TO_CHAR(SQLCODE)); END;
+
+    -- ===== package: proc_bill_all_unbilled and func_unpaid_total =====
+    proc_record_meter_reading(v_mid, 160, v_d4, v_r6);  COMMIT;
+    v_date := NULL;
+    pkg_voltguard_billing.proc_bill_all_unbilled(v_date, v_created, v_skipped);  COMMIT;
+    t('pkg_voltguard_billing.proc_bill_all_unbilled','NORMAL','one unbilled reading found, one bill created','1,0', v_created || ',' || v_skipped);
+    v_date := NULL;
+    pkg_voltguard_billing.proc_bill_all_unbilled(v_date, v_created, v_skipped);  COMMIT;
+    t('pkg_voltguard_billing.proc_bill_all_unbilled','EDGE','run again: nothing left to bill','0,0', v_created || ',' || v_skipped);
+    v_date := DATE '1990-01-01';
+    BEGIN pkg_voltguard_billing.proc_bill_all_unbilled(v_date, v_created, v_skipped);
+          t('pkg_voltguard_billing.proc_bill_all_unbilled','INVALID','issue date with no tariff version','-20301','no error');
+    EXCEPTION WHEN OTHERS THEN t('pkg_voltguard_billing.proc_bill_all_unbilled','INVALID','issue date with no tariff version','-20301', TO_CHAR(SQLCODE)); END;
+
+    t('pkg_voltguard_billing.func_unpaid_total','NORMAL','bills 4880 + 0 + 4880', '9760', TO_CHAR(pkg_voltguard_billing.func_unpaid_total(v_cust)));
+    BEGIN v_n := pkg_voltguard_billing.func_unpaid_total(999999);
+          t('pkg_voltguard_billing.func_unpaid_total','INVALID','customer that does not exist','-20302','no error');
+    EXCEPTION WHEN OTHERS THEN t('pkg_voltguard_billing.func_unpaid_total','INVALID','customer that does not exist','-20302', TO_CHAR(SQLCODE)); END;
+
+    -- ===== cleanup: remove the test data (children first), then prove the real data is unchanged =====
+    DELETE FROM bill          WHERE meter_reading_id IN (SELECT meter_reading_id FROM meter_reading WHERE meter_id = v_mid);
+    DELETE FROM meter_reading WHERE meter_id = v_mid;
+    DELETE FROM tamper_event  WHERE meter_id = v_mid;
+    DELETE FROM meter         WHERE meter_id = v_mid;
+    DELETE FROM customer      WHERE customer_id = v_cust;
+    COMMIT;
+    SELECT COUNT(*) INTO v_n FROM bill;
+    t('cleanup','CHECK','bills back to the starting count', TO_CHAR(v_bills0), TO_CHAR(v_n));
+    SELECT COUNT(*) INTO v_n FROM meter_reading;
+    t('cleanup','CHECK','meter readings back to the starting count', TO_CHAR(v_readings0), TO_CHAR(v_n));
+    SELECT COUNT(*) INTO v_n FROM meter;
+    t('cleanup','CHECK','meters back to the starting count', TO_CHAR(v_meters0), TO_CHAR(v_n));
+    SELECT COUNT(*) INTO v_n FROM customer;
+    t('cleanup','CHECK','customers back to the starting count', TO_CHAR(v_customers0), TO_CHAR(v_n));
+END;
+/
+
+-- RESULT FOR THE SCREENSHOT
+SELECT SYS_CONTEXT('USERENV','CON_NAME') AS pdb, test_no, unit, test_type, test_case, expected, actual, result
+FROM   test_results
+ORDER  BY test_no;
+
+SELECT result, COUNT(*) AS tests FROM test_results GROUP BY result ORDER BY result;
