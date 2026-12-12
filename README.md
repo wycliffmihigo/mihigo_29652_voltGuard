@@ -5,7 +5,7 @@
 ![Oracle](https://img.shields.io/badge/Oracle-PL%2FSQL-F80000)
 ![APEX](https://img.shields.io/badge/UI-Oracle%20APEX-blue)
 ![Data licence](https://img.shields.io/badge/data%20licence-CC%20BY%204.0-green)
-![Status](https://img.shields.io/badge/status-Phase%20I%20complete-orange)
+![Status](https://img.shields.io/badge/status-Phase%20IV%20complete-green)
 
 | | |
 |---|---|
@@ -102,15 +102,23 @@ ORDS REST endpoint. The rules stay in PL/SQL; the app only shows and uses the da
 mihigo_29652_voltGuard/
 ├── README.md
 ├── data/
-│   ├── DATA_NOTES.md
-│   └── sample_uci_power.csv
+│   ├── DATA_NOTES.md, dataset_card.md
+│   ├── sample_uci_power.csv
+│   ├── uci_subset_500.csv        (the 500 real rows loaded in Phase IV)
+│   └── raw/                      (original UCI download, unedited)
+├── database/
+│   ├── setup/                    (Phase III: PDB, user, tablespaces, archive log, verification)
+│   ├── ddl/                      (Phase IV: tables, constraints, indexes, views)
+│   ├── dml/                      (Phase IV: staging load, cleaning, loading the tables)
+│   └── tests/                    (Phase IV: constraint, delete-rule and validation tests)
+├── queries/test_queries.sql
+├── screenshots/                  (evidence for Phases III and IV)
 └── docs/
     ├── research/research_log.md
     ├── proposal/proposal.pdf
     ├── presentation/voltguard_phase0_slides.pdf
-    └── business_process/
-        ├── business_process_diagram.pdf
-        └── business_process_explanation.pdf
+    ├── business_process/         (Phase I)
+    └── design/                   (Phase II and IV: normalization, data dictionary, ERD)
 ```
 
 ## Project progress
@@ -118,7 +126,10 @@ mihigo_29652_voltGuard/
 |---|---|---|
 | 0 | Research, proposal, presentation and repository | Done |
 | I | Business process modelling | Done |
-| II onward | Database design and implementation | Not started |
+| II | Data sourcing and normalization | Done |
+| III | PDB creation (user, tablespaces, archive log, EM Express) | Done |
+| IV | Tables, constraints, indexes, views, data loading and validation | Done |
+| V onward | PL/SQL programming | Not started |
 
 ## References
 Full APA references and notes are in [`docs/research/research_log.md`](docs/research/research_log.md) and in the proposal.

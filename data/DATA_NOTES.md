@@ -13,10 +13,10 @@
   exclude VAT and the regulatory fee, so bills show the energy charge before VAT.
 
 ## Simulated data
-- CUSTOMER, METER, DISTRICT assignment and billing periods are simulated and labelled as such.
-- Monthly consumption is derived from UCI daily energy (kWh per minute = Global_active_power / 60, summed per
-  day) and scaled to match published Rwandan averages of about 22 kWh per month (Mugyenyi et al.). The exact
-  scaling factor will be recorded here when the data is loaded.
+- DISTRICT uses the 30 real district names of Rwanda. CUSTOMER (20 rows, named "Simulated customer 01" to "20") and METER (20 rows) are simulated.
+- Real UCI readings (a 500-row extract, 21 December 2006, minutes 07:24 to 15:43, including the 2 rows with missing values) are loaded for meter VG-0001. The 19 other meters have simulated hourly readings.
+- METER_READING for VG-0001 is derived: cumulative kWh (Global_active_power / 60, summed) at the last minute of each hour. BILL rows are generated from consecutive readings with the 2025 residential bands.
+- Nothing is scaled: the values are used as in the UCI file.
 
 ## Limitations
 The UCI household is French, so it provides a real consumption pattern, not Rwandan usage.
