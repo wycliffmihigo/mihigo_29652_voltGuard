@@ -129,7 +129,9 @@ mihigo_29652_voltGuard/
 | II | Data sourcing and normalization | Done |
 | III | PDB creation (user, tablespaces, archive log, EM Express) | Done |
 | IV | Tables, constraints, indexes, views, data loading and validation | Done |
-| V onward | PL/SQL programming | Not started |
+| V | PL/SQL: functions, procedures, package, window-function analytics | Done |
+| VI | Weekday/holiday rule, triggers, audit log, security, SQL injection, tracing | In progress (tracing and report pending) |
+| VII-VIII | Remaining phases | Not started |
 
 ## References
 Full APA references and notes are in [`docs/research/research_log.md`](docs/research/research_log.md) and in the proposal.
