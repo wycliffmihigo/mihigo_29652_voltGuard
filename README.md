@@ -130,7 +130,7 @@ mihigo_29652_voltGuard/
 | III | PDB creation (user, tablespaces, archive log, EM Express) | Done |
 | IV | Tables, constraints, indexes, views, data loading and validation | Done |
 | V | PL/SQL: functions, procedures, package, window-function analytics | Done |
-| VI | Weekday/holiday rule, triggers, audit log, security, SQL injection, tracing | In progress (tracing and report pending) |
+| VI | Weekday/holiday rule, triggers, audit log, security, SQL injection, tracing | Done |
 | VII-VIII | Remaining phases | Not started |
 
 ## References
