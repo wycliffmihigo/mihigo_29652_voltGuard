@@ -182,5 +182,3 @@ mihigo_29652_voltGuard/
 
 More sources are in [`docs/research/research_log.md`](docs/research/research_log.md).
 
-## Acknowledgement of AI assistance
-Claude (Anthropic) was used as an assistant while building this project, as allowed by the instructor. I ran and tested every script on my own PDB and I can explain all of the code.
