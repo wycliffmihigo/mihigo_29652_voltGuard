@@ -67,9 +67,9 @@ GRANT SELECT ON tamper_event   TO vg_auditor;
 GRANT SELECT ON holidays       TO vg_auditor;
 GRANT SELECT ON vw_upcoming_holidays TO vg_auditor;
 
-CREATE USER vg_clerk        IDENTIFIED BY "Clerk#2026pw";
-CREATE USER vg_auditor_user IDENTIFIED BY "Audit#2026pw";
-CREATE USER vg_guest        IDENTIFIED BY "Guest#2026pw";
+CREATE USER vg_clerk        IDENTIFIED BY "<your_password>";
+CREATE USER vg_auditor_user IDENTIFIED BY "<your_password>";
+CREATE USER vg_guest        IDENTIFIED BY "<your_password>";
 
 GRANT CREATE SESSION TO vg_clerk;
 GRANT CREATE SESSION TO vg_auditor_user;
