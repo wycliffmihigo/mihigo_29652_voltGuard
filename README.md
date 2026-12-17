@@ -69,6 +69,8 @@ rejects and logs suspicious readings.
 - Files: [`docs/business_process/business_process_diagram.pdf`](docs/business_process/business_process_diagram.pdf) and the [explanation](docs/business_process/business_process_explanation.pdf).
 
 ## Database design (Phase II and IV)
+[Open ERD](https://github.com/wycliffmihigo/mihigo_29652_voltguard/blob/main/docs/design/erd.png)
+
 ![ERD](docs/design/erd.png)
 
 - Data dictionary: [`docs/design/data_dictionary.md`](docs/design/data_dictionary.md). Normalisation UNF to 3NF: [`docs/design/normalization.md`](docs/design/normalization.md).
@@ -121,6 +123,7 @@ It shows bill KPIs and the latest bills, records a meter reading by calling `pro
 Folder with source, instructions and screenshots: [`innovation/`](innovation/README.md).
 
 ## Data pipeline
+[Open data pipeline diagram](https://github.com/wycliffmihigo/mihigo_29652_voltguard/blob/main/docs/pipeline/data_pipeline.png)
 ![Data pipeline](docs/pipeline/data_pipeline.png)
 
 ### Challenges and how I solved them
